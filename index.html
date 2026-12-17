@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>🎅 Team Secret Santa</title>
+<script>
+  /* If this page is loading inside the Microsoft sign-in popup, show nothing.
+     The main window reads the result and closes the popup. */
+  window.IN_POPUP = !!(window.opener && window.opener !== window &&
+    /(^|[#&?])(code|error|state)=/.test(location.hash + location.search));
+</script>
+<script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"></script>
+<style>
+  :root { --red:#c0392b; --green:#1e8449; --bg:#fdf6f0; --muted:#777; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:var(--bg); color:#222; }
+  header { background:linear-gradient(90deg,var(--red),var(--green)); color:#fff; padding:14px 24px;
+           display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+  header h1 { margin:0; font-size:1.4rem; }
+  .pill { font-size:.8rem; background:rgba(0,0,0,.25); padding:5px 12px; border-radius:20px; margin-left:6px; }
+  main { max-width:920px; margin:20px auto; padding:0 16px; }
+  .card { background:#fff; border-radius:12px; padding:20px; margin-bottom:20px; box-shadow:0 2px 8px rgba(0,0,0,.08); }
+  nav { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  nav button { flex:1; min-width:140px; }
+  button { background:var(--red); color:#fff; border:0; padding:10px 16px; border-radius:8px; cursor:pointer; font-size:.95rem; }
+  button.secondary { background:#555; } button.green { background:var(--green); }
+  button.small { padding:4px 10px; font-size:.8rem; }
+  button.active { outline:3px solid #f1c40f; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  label { display:block; font-weight:600; margin:12px 0 4px; }
+  input, textarea { width:100%; padding:9px; border:1px solid #ccc; border-radius:6px; font:inherit; }
+  input[readonly] { background:#f3f3f3; }
+  textarea { min-height:70px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:600px){ .row { grid-template-columns:1fr; } }
+  .inline { display:flex; gap:8px; } .inline input { flex:1; }
+  .hint { color:var(--muted); font-size:.85rem; }
+  .hidden { display:none !important; }
+  table { width:100%; border-collapse:collapse; font-size:.9rem; margin-bottom:12px; }
+  th, td { text-align:left; padding:8px; border-bottom:1px solid #eee; }
+  .reveal { background:#fff8e1; border:2px dashed #f1c40f; border-radius:12px; padding:20px; }
+  .reveal h2 { margin-top:0; color:var(--red); }
+  .msg { padding:10px; border-radius:6px; margin-top:12px; }
+  .msg.ok { background:#e8f8f0; color:var(--green); } .msg.err { background:#fdecea; color:var(--red); }
+  fieldset { border:1px solid #eee; border-radius:8px; margin-top:16px; }
+  legend { font-weight:700; color:var(--green); }
+  h3 { margin-top:24px; }
+  #popupNote { padding:40px; text-align:center; font-size:1.1rem; }
+</style>
+</head>
+<body>
+<div id="popupNote" class="hidden">Signing in… this window will close automatically.</div>
+
+<div id="root">
+<header>
+  <h1>🎅 Team Secret Santa</h1>
+  <div><span class="pill" id="who">Not signed in</span><span class="pill" id="status">⚪ Offline</span></div>
+</header>
+
+<main>
+  <!-- STEP 1: SIGN IN -->
+  <section class="card" id="authCard">
+    <h2>🔑 Step 1: Sign in</h2>
+    <p>Sign in with your work Microsoft account. Your email is taken from your sign-in.</p>
+    <button id="signInBtn" class="green">Sign in with Microsoft</button>
+    <div id="authMsg"></div>
+  </section>
+
+  <!-- STEP 2: CONNECT -->
+  <section class="card hidden" id="connectCard">
+    <h2>🔗 Step 2: Paste the SharePoint spreadsheet link</h2>
+    <label for="sheetUrl">Spreadsheet URL</label>
+    <input id="sheetUrl" placeholder="https://contoso.sharepoint.com/:x:/s/Team/EabC123..." />
+    <p class="hint">In SharePoint or Teams, open the Excel file and choose <b>Share → Copy link</b>.
+      The link must give you <b>edit</b> access. A blank workbook is fine, because the app creates its tables automatically.</p>
+    <button id="connectBtn" class="green">Connect</button>
+    <button id="signOutBtn" class="secondary">Sign out</button>
+    <div id="connectMsg"></div>
+  </section>
+
+  <!-- APP -->
+  <section id="app" class="hidden">
+    <nav>
+      <button data-tab="register" class="active">📝 Register</button>
+      <button data-tab="reveal">🎁 My Assignment</button>
+      <button data-tab="organizer" id="navOrg" class="secondary hidden">🛠 Organizer</button>
+    </nav>
+
+    <!-- REGISTER -->
+    <div class="card tab" id="tab-register">
+      <h2>📝 Register</h2>
+      <div id="regDone" class="msg ok hidden">✅ You're registered! After the draw, open <b>My Assignment</b>.</div>
+      <div id="drawnBanner" class="msg err hidden">Names have already been drawn. Registration is closed.</div>
+      <form id="regForm">
+        <fieldset>
+          <legend>About you</legend>
+          <div class="row">
+            <div><label>Full name *</label><input name="name" required maxlength="100" /></div>
+            <div><label>Email (from sign-in)</label><input name="email" readonly /></div>
+          </div>
+          <label>Phone number *</label>
+          <input name="phone" type="tel" required pattern="[+0-9()\-\s]{7,20}" placeholder="+1 555 123 4567" />
+        </fieldset>
+        <fieldset>
+          <legend>📦 Delivery address for your Secret Santa</legend>
+          <label>Street address *</label><input name="street" required maxlength="200" />
+          <div class="row">
+            <div><label>Apt / Suite</label><input name="apt" maxlength="50" /></div>
+            <div><label>City *</label><input name="city" required maxlength="100" /></div>
+          </div>
+          <div class="row">
+            <div><label>State / Province *</label><input name="state" required maxlength="100" /></div>
+            <div><label>Postal code *</label><input name="zip" required maxlength="20" /></div>
+          </div>
+          <label>Country *</label><input name="country" required maxlength="100" />
+        </fieldset>
+        <fieldset>
+          <legend>🎁 Help your Santa pick a gift</legend>
+          <label>Hobbies & interests</label>
+          <textarea name="interests" maxlength="500" placeholder="Hiking, board games, coffee..."></textarea>
+          <div class="row">
+            <div><label>Things I love</label><textarea name="likes" maxlength="500"></textarea></div>
+            <div><label>Please avoid (allergies, dislikes)</label><textarea name="dislikes" maxlength="500"></textarea></div>
+          </div>
+          <div class="row">
+            <div><label>Sizes (optional)</label><input name="sizes" maxlength="100" /></div>
+            <div><label>Wishlist link (optional)</label><input name="wishlist" type="url" maxlength="500" /></div>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>🔐 Secret PIN</legend>
+          <p class="hint">Your assignment is encrypted with this PIN, so even organizers can't read it. It <b>cannot be recovered</b>.</p>
+          <div class="row">
+            <div><label>PIN (min 6 characters) *</label><input name="pin" type="password" minlength="6" required /></div>
+            <div><label>Confirm PIN *</label><input name="pin2" type="password" minlength="6" required /></div>
+          </div>
+        </fieldset>
+        <br />
+        <label style="font-weight:normal"><input type="checkbox" required style="width:auto" />
+          I agree that my details will be stored in the shared team workbook and shared with my Secret Santa.</label>
+        <br />
+        <button type="submit" class="green" id="regBtn">Register 🎄</button>
+      </form>
+      <div id="regMsg"></div>
+    </div>
+
+    <!-- REVEAL -->
+    <div class="card tab hidden" id="tab-reveal">
+      <h2>🎁 Who am I Secret Santa for?</h2>
+      <form id="revealForm">
+        <label>Your PIN</label>
+        <div class="inline"><input name="pin" type="password" required /><button type="submit" class="green">Reveal 🔓</button></div>
+      </form>
+      <div id="revealMsg"></div>
+      <div id="revealOut"></div>
+    </div>
+
+    <!-- ORGANIZER -->
+    <div class="card tab hidden" id="tab-organizer">
+      <h2>🛠 Organizer dashboard</h2>
+      <p><b id="countLbl">0</b> registered · <b id="onlineLbl">0</b> online now · Draw: <b id="drawLbl">Not drawn</b></p>
+
+      <label>Share this app link with your team</label>
+      <div class="inline"><input id="shareLink" readonly /><button id="copyBtn" class="secondary">Copy</button></div>
+
+      <h3>👥 Participants</h3>
+      <table>
+        <thead><tr><th>#</th><th>Name</th><th>Email</th><th>Registered</th><th></th></tr></thead>
+        <tbody id="partBody"></tbody>
+      </table>
+
+      <h3>👑 Organizers</h3>
+      <table>
+        <thead><tr><th>Email</th><th>Granted by</th><th>When</th><th></th></tr></thead>
+        <tbody id="orgBody"></tbody>
+      </table>
+      <label>Make someone an organizer</label>
+      <div class="inline">
+        <input id="grantEmail" type="email" list="emailList" placeholder="colleague@company.com" />
+        <datalist id="emailList"></datalist>
+        <button id="grantBtn" class="green">Grant role</button>
+      </div>
+
+      <h3>🎲 Draw</h3>
+      <label>Exclusions (optional), one pair per line: <code>email1, email2</code></label>
+      <textarea id="exclusions" placeholder="alice@corp.com, bob@corp.com"></textarea>
+      <button id="drawBtn" class="green">🎲 Draw pairs</button>
+      <button id="resetBtn" class="secondary">♻️ Reset draw</button>
+      <div id="orgMsg"></div>
+    </div>
+  </section>
+</main>
+</div>
+
+<script>
+/* ================= CONFIG: fill these in ================= */
+const CONFIG = {
+  clientId: 'YOUR-AZURE-APP-CLIENT-ID',
+  tenantId: 'YOUR-TENANT-ID',          // or 'organizations'
+  pollMs:   15_000,                    // heartbeat read interval
+  beatMs:   60_000,                    // presence write interval
+  onlineMs: 2 * 60_000
+};
+
+if (window.IN_POPUP) {
+  document.getElementById('root').classList.add('hidden');
+  document.getElementById('popupNote').classList.remove('hidden');
+} else {
+  main();
+}
+
+function main() {
+const SCOPES = ['User.Read', 'Files.ReadWrite.All'];
+const GRAPH = 'https://graph.microsoft.com/v1.0';
+const PBKDF2_ITER = 250_000;
+const APP_URL = location.origin + location.pathname;
+
+const SCHEMA = {
+  Participants: ['id','name','email','phone','address','interests','likes','dislikes','sizes','wishlist',
+                 'registeredAt','pubKey','encPrivKey','salt','keyIv'],
+  Assignments:  ['giverEmail','wrappedKey','iv','ciphertext'],
+  Roles:        ['email','role','grantedBy','grantedAt'],
+  Heartbeat:    ['email','name','lastSeen'],
+  Meta:         ['key','value']
+};
+const tbl = s => 'tbl' + s;
+const col = n => String.fromCharCode(64 + n);
+
+/* ================= STATE / HELPERS ================= */
+let account = null, me = '', WB = '', sheetUrl = '', data = emptyData(), busy = false, lastBeat = 0, timer = null;
+function emptyData() { return Object.fromEntries(Object.keys(SCHEMA).map(k => [k, []])); }
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = e => String(e || '').trim().toLowerCase();
+const fmtTime = t => t ? new Date(Number(t)).toLocaleString() : '-';
+function msg(el, text, ok = true) { $(el).innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${esc(text)}</div>`; }
+const setStatus = t => $('#status').textContent = t;
+const meta = key => data.Meta.find(m => m.key === key)?.value;
+const isOrg = () => data.Roles.some(r => norm(r.email) === me && r.role === 'organizer');
+/* Store strings as text: keeps leading zeros and blocks formula injection. */
+const cell = v => typeof v === 'number' ? v : (v == null || v === '' ? '' : "'" + String(v));
+
+async function withLock(fn) {
+  while (busy) await sleep(150);
+  busy = true;
+  try { return await fn(); } finally { busy = false; }
+}
+
+/* ================= AUTH ================= */
+function configProblem() {
+  if (location.protocol === 'file:') return 'This page must be hosted on http(s). It cannot run from file://. Try "npx serve ." and open it from localhost.';
+  if (!window.msal) return 'The Microsoft sign-in library failed to load. Check your network, proxy, or ad blocker.';
+  if (!window.crypto?.subtle) return 'This page needs a secure context (https or localhost).';
+  if (CONFIG.clientId.startsWith('YOUR-') || CONFIG.tenantId.startsWith('YOUR-')) return 'Set clientId and tenantId in CONFIG at the top of the script.';
+  return null;
+}
+const problem = configProblem();
+
+const msalApp = problem ? null : new msal.PublicClientApplication({
+  auth: { clientId: CONFIG.clientId, authority: `https://login.microsoftonline.com/${CONFIG.tenantId}`,
+          redirectUri: APP_URL, navigateToLoginRequestUrl: false },
+  cache: { cacheLocation: 'sessionStorage' },
+  system: { loggerOptions: { logLevel: msal.LogLevel.Warning, loggerCallback: (l, m) => console.log('[MSAL]', m) } }
+});
+
+const msalReady = (async () => {
+  if (!msalApp) return null;
+  if (msalApp.initialize) await msalApp.initialize();
+  return msalApp.handleRedirectPromise();
+})();
+
+const isPopupBlocked = e => /popup_window_error|empty_window_error|block/i.test((e?.errorCode || '') + ' ' + (e?.message || ''));
+
+async function token() {
+  await msalReady;
+  try { return (await msalApp.acquireTokenSilent({ scopes: SCOPES, account })).accessToken; }
+  catch {
+    try { return (await msalApp.acquireTokenPopup({ scopes: SCOPES, account })).accessToken; }
+    catch (e) {
+      if (isPopupBlocked(e)) await msalApp.acquireTokenRedirect({ scopes: SCOPES, account });
+      throw e;
+    }
+  }
+}
+
+$('#signInBtn').onclick = async () => {
+  if (problem) return msg('#authMsg', problem, false);
+  $('#signInBtn').disabled = true;
+  msg('#authMsg', 'Opening Microsoft sign-in…');
+  try {
+    await msalReady;
+    const res = await msalApp.loginPopup({ scopes: SCOPES, prompt: 'select_account' });
+    account = res.account;
+    $('#authMsg').innerHTML = '';
+    onSignedIn();
+  } catch (e) {
+    console.error(e);
+    if (isPopupBlocked(e)) {
+      msg('#authMsg', 'The popup was blocked, so the app is switching to full-page sign-in…');
+      return msalApp.loginRedirect({ scopes: SCOPES, prompt: 'select_account' });
+    }
+    if (e.errorCode === 'user_cancelled') msg('#authMsg', 'Sign-in was cancelled.', false);
+    else msg('#authMsg', `Sign-in failed: ${e.errorCode || ''} ${e.errorMessage || e.message}`, false);
+  } finally { $('#signInBtn').disabled = false; }
+};
+
+$('#signOutBtn').onclick = () => msalApp && msalApp.logoutPopup({ account }).finally(() => location.reload());
+
+function onSignedIn() {
+  me = norm(account.username);
+  $('#who').textContent = `👤 ${account.name || me}`;
+  $('#authCard').classList.add('hidden');
+  $('#connectCard').classList.remove('hidden');
+  $('#regForm').name.value = account.name || '';
+  $('#regForm').email.value = me;
+}
+
+/* ================= GRAPH ================= */
+async function graph(method, path, body, tries = 0) {
+  const res = await fetch(GRAPH + path, {
+    method,
+    headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if ([429, 503, 504].includes(res.status) && tries < 5) {
+    await sleep((Number(res.headers.get('Retry-After')) || 2 ** tries) * 1000);
+    return graph(method, path, body, tries + 1);
+  }
+  if (!res.ok) {
+    let m = res.statusText;
+    try { m = (await res.json()).error?.message || m; } catch {}
+    throw new Error(`Microsoft Graph ${res.status}: ${m}`);
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+async function resolveShare(url) {
+  const shareId = 'u!' + btoa(unescape(encodeURIComponent(url))).replace(/=+$/, '').replace(/\//g, '_').replace(/\+/g, '-');
+  const item = await graph('GET', `/shares/${shareId}/driveItem?$select=id,name,parentReference`);
+  if (!/\.xlsx$/i.test(item.name)) throw new Error(`"${item.name}" is not an .xlsx workbook.`);
+  return `/drives/${item.parentReference.driveId}/items/${item.id}/workbook`;
+}
+
+async function ensureSchema() {
+  const sheets = new Set((await graph('GET', `${WB}/worksheets?$select=name`)).value.map(w => w.name));
+  const tables = new Set((await graph('GET', `${WB}/tables?$select=name`)).value.map(t => t.name));
+  for (const [s, cols] of Object.entries(SCHEMA)) {
+    if (tables.has(tbl(s))) continue;
+    if (!sheets.has(s)) await graph('POST', `${WB}/worksheets/add`, { name: s });
+    const addr = `A1:${col(cols.length)}1`;
+    await graph('PATCH', `${WB}/worksheets/${encodeURIComponent(s)}/range(address='${addr}')`, { values: [cols] });
+    const t = await graph('POST', `${WB}/worksheets/${encodeURIComponent(s)}/tables/add`, { address: addr, hasHeaders: true });
+    await graph('PATCH', `${WB}/tables/${encodeURIComponent(t.id)}`, { name: tbl(s) });
+  }
+}
+
+async function refresh() {
+  const requests = Object.keys(SCHEMA).map(s => ({ id: s, method: 'GET', url: `${WB}/tables/${tbl(s)}/rows?$select=index,values` }));
+  const { responses } = await graph('POST', '/$batch', { requests });
+  const d = emptyData();
+  for (const r of responses) {
+    if (r.status >= 400) throw new Error(r.body?.error?.message || `Batch read failed (${r.status})`);
+    const cols = SCHEMA[r.id];
+    d[r.id] = r.body.value
+      .map(row => ({ _i: row.index, ...Object.fromEntries(cols.map((c, k) => [c, row.values[0][k]])) }))
+      .filter(o => String(o[cols[0]] ?? '').trim() !== '');
+  }
+  data = d;
+  render();
+}
+
+const addRows = (s, objs) => graph('POST', `${WB}/tables/${tbl(s)}/rows/add`,
+  { index: null, values: objs.map(o => SCHEMA[s].map(c => cell(o[c]))) });
+
+function updateRow(s, i, obj) {
+  const cols = SCHEMA[s], r = Number(i) + 2;
+  return graph('PATCH', `${WB}/worksheets/${encodeURIComponent(s)}/range(address='A${r}:${col(cols.length)}${r}')`,
+    { values: [cols.map(c => cell(obj[c]))] });
+}
+const clearRow = (s, i) => updateRow(s, i, {});
+
+async function setMeta(key, value) {
+  await refresh();
+  const m = data.Meta.find(x => x.key === key);
+  m ? await updateRow('Meta', m._i, { key, value }) : await addRows('Meta', [{ key, value }]);
+}
+
+/* ================= CONNECT + ORGANIZER BOOTSTRAP ================= */
+$('#connectBtn').onclick = async () => {
+  sheetUrl = $('#sheetUrl').value.trim();
+  if (!/^https:\/\//i.test(sheetUrl)) return msg('#connectMsg', 'Please paste a full https:// link.', false);
+  $('#connectBtn').disabled = true;
+  msg('#connectMsg', 'Connecting to workbook...');
+  try {
+    WB = await resolveShare(sheetUrl);
+    await withLock(async () => {
+      await ensureSchema();
+      await refresh();
+      await bootstrapOrganizer();
+    });
+    localStorage.setItem('ss.sheetUrl', sheetUrl);
+    $('#shareLink').value = `${APP_URL}?sheet=${encodeURIComponent(sheetUrl)}`;
+    $('#connectCard').classList.add('hidden');
+    $('#app').classList.remove('hidden');
+    tick();
+    clearInterval(timer);
+    timer = setInterval(tick, CONFIG.pollMs);
+  } catch (e) {
+    msg('#connectMsg', e.message, false);
+  } finally { $('#connectBtn').disabled = false; }
+};
+
+/* First person to connect becomes organizer; earliest timestamp wins a tie. */
+async function bootstrapOrganizer() {
+  if (data.Roles.some(r => r.role === 'organizer')) return;
+  await addRows('Roles', [{ email: me, role: 'organizer', grantedBy: 'first sign-in', grantedAt: Date.now() }]);
+  await refresh();
+  const founders = data.Roles.filter(r => r.grantedBy === 'first sign-in')
+                             .sort((a, b) => Number(a.grantedAt) - Number(b.grantedAt));
+  for (const f of founders.slice(1)) if (norm(f.email) === me) await clearRow('Roles', f._i);
+  await refresh();
+}
+
+/* ================= HEARTBEAT ================= */
+async function tick() {
+  if (busy) return;
+  busy = true;
+  try {
+    await refresh();
+    if (Date.now() - lastBeat > CONFIG.beatMs) {
+      lastBeat = Date.now();
+      const mine = data.Heartbeat.find(h => norm(h.email) === me);
+      const row = { email: me, name: account.name || '', lastSeen: Date.now() };
+      mine ? await updateRow('Heartbeat', mine._i, row) : await addRows('Heartbeat', [row]);
+    }
+    setStatus(`🟢 Synced ${new Date().toLocaleTimeString()}`);
+  } catch (e) {
+    setStatus('🔴 Sync error, retrying...');
+    console.warn(e);
+  } finally { busy = false; }
+}
+
+/* ================= RENDER ================= */
+function render() {
+  const drawn = !!meta('drawnAt');
+  const registered = data.Participants.some(p => norm(p.email) === me);
+  const org = isOrg();
+
+  $('#navOrg').classList.toggle('hidden', !org);
+  if (!org && !$('#tab-organizer').classList.contains('hidden')) document.querySelector('[data-tab=register]').click();
+
+  $('#regDone').classList.toggle('hidden', !registered);
+  $('#drawnBanner').classList.toggle('hidden', !drawn || registered);
+  $('#regForm').classList.toggle('hidden', registered || drawn);
+
+  if (!org) return;
+  const organizers = data.Roles.filter(r => r.role === 'organizer');
+  $('#countLbl').textContent = data.Participants.length;
+  $('#onlineLbl').textContent = data.Heartbeat.filter(h => Date.now() - Number(h.lastSeen) < CONFIG.onlineMs).length;
+  $('#drawLbl').textContent = drawn ? `Drawn ${fmtTime(meta('drawnAt'))}` : 'Not drawn';
+  $('#partBody').innerHTML = data.Participants.map((p, n) => `
+    <tr><td>${n + 1}</td><td>${esc(p.name)}</td><td>${esc(p.email)}</td><td>${esc(fmtTime(p.registeredAt))}</td>
+    <td>${drawn ? '' : `<button class="secondary small" data-remove="${p._i}">Remove</button>`}</td></tr>`).join('');
+  $('#orgBody').innerHTML = organizers.map(r => `
+    <tr><td>${esc(r.email)}${norm(r.email) === me ? ' (you)' : ''}</td><td>${esc(r.grantedBy)}</td><td>${esc(fmtTime(r.grantedAt))}</td>
+    <td>${organizers.length > 1 ? `<button class="secondary small" data-revoke="${r._i}">Revoke</button>` : ''}</td></tr>`).join('');
+  $('#emailList').innerHTML = data.Participants.map(p => `<option value="${esc(p.email)}">`).join('');
+  $('#drawBtn').disabled = drawn;
+}
+
+/* ================= TABS ================= */
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  document.querySelectorAll('.tab').forEach(t => t.classList.add('hidden'));
+  $('#tab-' + b.dataset.tab).classList.remove('hidden');
+});
+
+/* ================= CRYPTO ================= */
+async function pinKey(pin, salt) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: PBKDF2_ITER, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['wrapKey', 'unwrapKey']);
+}
+async function createUserKeys(pin) {
+  const kp = await crypto.subtle.generateKey(
+    { name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true, ['encrypt', 'decrypt']);
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const wrapped = await crypto.subtle.wrapKey('pkcs8', kp.privateKey, await pinKey(pin, salt), { name: 'AES-GCM', iv });
+  return { pubKey: b64(await crypto.subtle.exportKey('spki', kp.publicKey)), encPrivKey: b64(wrapped), salt: b64(salt), keyIv: b64(iv) };
+}
+async function encryptFor(pubKeyB64, obj) {
+  const pub = await crypto.subtle.importKey('spki', unb64(pubKeyB64), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+  const aes = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, enc.encode(JSON.stringify(obj)));
+  const wrappedKey = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, pub, await crypto.subtle.exportKey('raw', aes));
+  return { wrappedKey: b64(wrappedKey), iv: b64(iv), ciphertext: b64(ct) };
+}
+async function decryptAssignment(p, a, pin) {
+  const priv = await crypto.subtle.unwrapKey('pkcs8', unb64(p.encPrivKey), await pinKey(pin, unb64(p.salt)),
+    { name: 'AES-GCM', iv: unb64(p.keyIv) }, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['decrypt']);
+  const rawAes = await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, priv, unb64(a.wrappedKey));
+  const aes = await crypto.subtle.importKey('raw', rawAes, 'AES-GCM', false, ['decrypt']);
+  return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(a.iv) }, aes, unb64(a.ciphertext))));
+}
+
+/* ================= REGISTER ================= */
+$('#regForm').onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  if (f.pin !== f.pin2) return msg('#regMsg', 'PINs do not match.', false);
+  $('#regBtn').disabled = true;
+  msg('#regMsg', 'Securing your registration...');
+  try {
+    const keys = await createUserKeys(f.pin);
+    await withLock(async () => {
+      await refresh();
+      if (meta('drawnAt')) throw new Error('Names have already been drawn.');
+      if (data.Participants.some(p => norm(p.email) === me)) throw new Error('You are already registered.');
+      await addRows('Participants', [{
+        id: crypto.randomUUID(), name: f.name.trim(), email: me, phone: f.phone.trim(),
+        address: [f.street, f.apt, f.city, f.state, f.zip, f.country].map(s => (s || '').trim()).filter(Boolean).join(', '),
+        interests: f.interests, likes: f.likes, dislikes: f.dislikes, sizes: f.sizes, wishlist: f.wishlist,
+        registeredAt: Date.now(), ...keys
+      }]);
+      await refresh();
+    });
+    e.target.reset();
+    msg('#regMsg', '🎉 Registered! Come back after the draw and use your PIN to see your match.');
+  } catch (err) { msg('#regMsg', err.message, false); }
+  finally { $('#regBtn').disabled = false; }
+};
+
+/* ================= ORGANIZER ACTIONS ================= */
+$('#copyBtn').onclick = () => { navigator.clipboard.writeText($('#shareLink').value); msg('#orgMsg', 'App link copied.'); };
+
+$('#grantBtn').onclick = async () => {
+  const email = norm($('#grantEmail').value);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return msg('#orgMsg', 'Enter a valid email.', false);
+  try {
+    await withLock(async () => {
+      await refresh();
+      if (!isOrg()) throw new Error('Only organizers can grant roles.');
+      if (data.Roles.some(r => norm(r.email) === email && r.role === 'organizer')) throw new Error(`${email} is already an organizer.`);
+      await addRows('Roles', [{ email, role: 'organizer', grantedBy: me, grantedAt: Date.now() }]);
+      await refresh();
+    });
+    $('#grantEmail').value = '';
+    msg('#orgMsg', `👑 ${email} is now an organizer.`);
+  } catch (e) { msg('#orgMsg', e.message, false); }
+};
+
+$('#tab-organizer').addEventListener('click', async e => {
+  const revoke = e.target.dataset.revoke, remove = e.target.dataset.remove;
+  if (revoke === undefined && remove === undefined) return;
+  try {
+    await withLock(async () => {
+      await refresh();
+      if (!isOrg()) throw new Error('Only organizers can do this.');
+      if (revoke !== undefined) {
+        const r = data.Roles.find(x => String(x._i) === revoke);
+        if (!r) throw new Error('That entry changed. Please try again.');
+        if (data.Roles.filter(x => x.role === 'organizer').length <= 1) throw new Error('There must be at least one organizer.');
+        if (!confirm(`Revoke organizer role from ${r.email}?`)) return;
+        await clearRow('Roles', r._i);
+      } else {
+        const p = data.Participants.find(x => String(x._i) === remove);
+        if (!p) throw new Error('That entry changed. Please try again.');
+        if (meta('drawnAt')) throw new Error('Reset the draw before removing participants.');
+        if (!confirm(`Remove ${p.name} (${p.email})? They can register again with a new PIN.`)) return;
+        await clearRow('Participants', p._i);
+      }
+      await refresh();
+    });
+  } catch (err) { msg('#orgMsg', err.message, false); }
+});
+
+/* ================= DRAW ================= */
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function parseExclusions() {
+  const set = new Set();
+  $('#exclusions').value.split('\n').forEach(line => {
+    const [a, b] = line.split(',').map(norm);
+    if (a && b) { set.add(a + '|' + b); set.add(b + '|' + a); }
+  });
+  return set;
+}
+function makePairs(people, excl) {
+  for (let t = 0; t < 5000; t++) {
+    const order = shuffle([...people]);
+    const pairs = order.map((g, i) => [g, order[(i + 1) % order.length]]);
+    if (pairs.every(([g, r]) => !excl.has(norm(g.email) + '|' + norm(r.email)))) return pairs;
+  }
+  throw new Error('Could not find a valid pairing with these exclusions. Try removing some.');
+}
+
+$('#drawBtn').onclick = async () => {
+  try {
+    await withLock(async () => {
+      await refresh();
+      if (!isOrg()) throw new Error('Only organizers can draw.');
+      if (meta('drawnAt')) throw new Error('Already drawn. Reset first to redraw.');
+      const seen = new Set();
+      const people = data.Participants.filter(p => !seen.has(norm(p.email)) && seen.add(norm(p.email)));
+      if (people.length < 3) throw new Error('You need at least 3 participants.');
+      if (!confirm(`Draw pairs for ${people.length} participants? Registration will close.`)) return;
+      msg('#orgMsg', 'Drawing and encrypting...');
+      const rows = [];
+      for (const [giver, r] of makePairs(people, parseExclusions())) {
+        const payload = { name: r.name, email: r.email, phone: r.phone, address: r.address,
+          interests: r.interests, likes: r.likes, dislikes: r.dislikes, sizes: r.sizes, wishlist: r.wishlist };
+        rows.push({ giverEmail: norm(giver.email), ...(await encryptFor(giver.pubKey, payload)) });
+      }
+      await addRows('Assignments', rows);
+      await setMeta('drawnAt', Date.now());
+      msg('#orgMsg', '✅ Pairs drawn! Nobody, including organizers, can see the matches.');
+    });
+  } catch (e) { msg('#orgMsg', e.message, false); }
+};
+
+$('#resetBtn').onclick = async () => {
+  if (!confirm('Delete all assignments and reopen registration?')) return;
+  try {
+    await withLock(async () => {
+      await refresh();
+      if (!isOrg()) throw new Error('Only organizers can reset.');
+      for (const a of data.Assignments) await clearRow('Assignments', a._i);
+      await setMeta('drawnAt', '');
+    });
+    msg('#orgMsg', 'Draw reset. Registration is open again.');
+  } catch (e) { msg('#orgMsg', e.message, false); }
+};
+
+/* ================= REVEAL ================= */
+$('#revealForm').onsubmit = async e => {
+  e.preventDefault();
+  const pin = new FormData(e.target).get('pin');
+  $('#revealOut').innerHTML = '';
+  try {
+    await withLock(refresh);
+    const p = data.Participants.find(x => norm(x.email) === me);
+    if (!p) return msg('#revealMsg', 'You are not registered.', false);
+    const a = data.Assignments.find(x => norm(x.giverEmail) === me);
+    if (!a) return msg('#revealMsg', 'Pairs have not been drawn yet. Check back soon! 🎄', false);
+    let r;
+    try { r = await decryptAssignment(p, a, pin); } catch { return msg('#revealMsg', 'Incorrect PIN.', false); }
+    $('#revealMsg').innerHTML = '';
+    e.target.reset();
+    $('#revealOut').innerHTML = `
+      <div class="reveal">
+        <h2>🎅 Hi ${esc(p.name)}, you are Secret Santa for…</h2>
+        <h1>🎁 ${esc(r.name)}</h1>
+        <p><b>📦 Ship to:</b> ${esc(r.address)}</p>
+        <p><b>📞 Phone (for delivery):</b> ${esc(r.phone)}</p>
+        <hr><h3>💡 Gift hints</h3>
+        <p><b>Interests:</b> ${esc(r.interests) || '-'}</p>
+        <p><b>Loves:</b> ${esc(r.likes) || '-'}</p>
+        <p><b>Please avoid:</b> ${esc(r.dislikes) || '-'}</p>
+        <p><b>Sizes:</b> ${esc(r.sizes) || '-'}</p>
+        <p><b>Wishlist:</b> ${/^https?:\/\//i.test(r.wishlist || '') ? `<a href="${esc(r.wishlist)}" target="_blank" rel="noopener">${esc(r.wishlist)}</a>` : '-'}</p>
+        <p class="hint">🤫 Keep it secret! Close this tab when you're done.</p>
+      </div>`;
+  } catch (err) { msg('#revealMsg', err.message, false); }
+};
+
+/* ================= STARTUP ================= */
+(async () => {
+  $('#sheetUrl').value = new URLSearchParams(location.search).get('sheet') || localStorage.getItem('ss.sheetUrl') || '';
+  if (problem) return msg('#authMsg', problem, false);
+  try {
+    const r = await msalReady;
+    account = r?.account || msalApp.getAllAccounts()[0] || null;
+    if (account) onSignedIn();
+  } catch (e) {
+    console.error(e);
+    msg('#authMsg', `Sign-in failed: ${e.errorCode || ''} ${e.errorMessage || e.message}`, false);
+  }
+})();
+} // end main()
+</script>
+</body>
+</html>
