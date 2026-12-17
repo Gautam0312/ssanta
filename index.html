@@ -1,432 +1,489 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>🎅 Team Secret Santa</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Santa</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
-  :root { --red:#c0392b; --green:#1e8449; --bg:#fdf6f0; --muted:#777; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,Segoe UI,Arial,sans-serif; background:var(--bg); color:#222; }
-  header { background:linear-gradient(90deg,var(--red),var(--green)); color:#fff; padding:14px 22px;
-           display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
-  header h1 { margin:0; font-size:1.4rem; }
-  .pill { font-size:.8rem; background:rgba(0,0,0,.25); padding:5px 12px; border-radius:20px; margin-left:6px; }
-  main { max-width:900px; margin:20px auto; padding:0 14px; }
-  .card { background:#fff; border-radius:12px; padding:20px; margin-bottom:18px; box-shadow:0 2px 8px rgba(0,0,0,.08); }
-  nav { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
-  nav button { flex:1; min-width:140px; }
-  button { background:var(--red); color:#fff; border:0; padding:10px 16px; border-radius:8px; cursor:pointer; font-size:.95rem; margin:4px 4px 4px 0; }
-  button.green { background:var(--green); } button.secondary { background:#555; }
-  button.active { outline:3px solid #f1c40f; }
-  button:disabled { opacity:.5; cursor:not-allowed; }
-  label { display:block; font-weight:600; margin:12px 0 4px; }
-  input, textarea { width:100%; padding:10px; border:1px solid #ccc; border-radius:6px; font:inherit; }
-  input[readonly] { background:#f3f3f3; }
-  textarea { min-height:64px; }
-  .pin { font-size:1.5rem; letter-spacing:.45em; text-align:center; max-width:240px; }
-  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  @media (max-width:600px){ .row { grid-template-columns:1fr; } }
-  .hint { color:var(--muted); font-size:.85rem; }
-  .hidden { display:none !important; }
-  .msg { padding:10px; border-radius:6px; margin-top:12px; }
-  .msg.ok { background:#e8f8f0; color:var(--green); } .msg.err { background:#fdecea; color:var(--red); }
-  table { width:100%; border-collapse:collapse; font-size:.9rem; }
-  th, td { text-align:left; padding:8px; border-bottom:1px solid #eee; }
-  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:#ccc; margin-right:6px; }
-  .dot.on { background:#2ecc71; }
-  .reveal { background:#fff8e1; border:2px dashed #f1c40f; border-radius:12px; padding:18px; margin-top:14px; }
-  .reveal h1 { color:var(--red); margin:6px 0 14px; }
-  .reveal p { margin:8px 0; word-wrap:break-word; }
-  .big { font-size:1.1rem; }
+*{box-sizing:border-box}body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f4f6f8;color:#222}
+header{background:#c0392b;color:#fff;padding:1rem 2rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem}
+header h1{margin:0;font-size:1.4rem}main{max-width:1150px;margin:1.5rem auto;padding:0 1rem}
+.card{background:#fff;border-radius:8px;padding:1.4rem;box-shadow:0 2px 6px rgba(0,0,0,.08);margin-bottom:1rem}
+.hidden{display:none!important}
+.btn{padding:.55rem 1.1rem;border:none;border-radius:4px;cursor:pointer;font-weight:bold;margin:.25rem .25rem .25rem 0}
+.green{background:#27ae60;color:#fff}.red{background:#c0392b;color:#fff}.blue{background:#2980b9;color:#fff}.grey{background:#7f8c8d;color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+table{border-collapse:collapse;width:100%;font-size:.9rem;margin-top:.8rem}
+th,td{border:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top}th{background:#ecf0f1}
+.msg{padding:.7rem 1rem;border-radius:4px;margin-bottom:1rem}.ok{background:#d4edda;color:#155724}.err{background:#f8d7da;color:#721c24}
+.status{display:inline-block;padding:.3rem .8rem;border-radius:20px;font-weight:bold;font-size:.85rem}
+.s-idle{background:#ecf0f1}.s-drawn{background:#f9e79f}.s-revealed{background:#abebc6}
+input[type=text],input[type=password]{padding:.6rem;font-size:1rem;width:260px;max-width:100%;border:1px solid #ccc;border-radius:4px;margin:.25rem .25rem .25rem 0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#ccc}.dot.on{background:#27ae60}
+.roller{font-size:2.4rem;font-weight:bold;text-align:center;padding:2rem;margin:1rem 0;border:3px dashed #c0392b;border-radius:10px;min-height:7rem;color:#c0392b}
+.roller.final{border-style:solid;border-color:#27ae60;color:#27ae60}
+.banner{background:#8e44ad;color:#fff;padding:.6rem 1rem;border-radius:4px;margin-bottom:1rem;font-weight:bold}
+.code{font-family:monospace;font-size:1.1rem;background:#ecf0f1;padding:.2rem .5rem;border-radius:4px}
+small{color:#666}a{color:#2980b9}
 </style>
 </head>
 <body>
-<header>
-  <h1>🎅 Team Secret Santa</h1>
-  <div><span class="pill" id="who">Not logged in</span><span class="pill" id="status">⚪ Not connected</span></div>
-</header>
-
+<header><h1 id="title">🎅 Secret Santa</h1><span id="connBadge"></span></header>
 <main>
-  <!-- ============ LOGIN + CONNECT ============ -->
-  <section class="card" id="loginCard">
-    <h2>👋 Log in</h2>
-    <p class="hint">The first person to log in to a new file becomes the <b>master admin</b>.</p>
-    <div class="row">
-      <div><label>Your name</label><input id="loginName" maxlength="100" /></div>
-      <div><label>Your work email</label><input id="loginEmail" type="email" /></div>
-    </div>
-    <label>Shared data file</label>
-    <p class="hint">Pick the team's <code>secret-santa.json</code> from the shared folder (OneDrive, SharePoint sync, or a network drive).
-      The organizer can create a new one.</p>
-    <button id="openBtn" class="green">📂 Open shared JSON file</button>
-    <button id="createBtn" class="secondary">✨ Create new JSON file</button>
-    <div id="loginMsg"></div>
+<div id="msg"></div>
+
+<!-- ===================== PARTICIPANT VIEW ===================== -->
+<div id="participantApp" class="hidden">
+  <section id="joinView" class="card">
+    <h2>Join Secret Santa</h2>
+    <p>Enter the room code, your name, and the <b>last 4 digits of your phone number</b> as your PIN.</p>
+    <input type="text" id="jRoom" placeholder="Room code"><br>
+    <input type="text" id="jName" placeholder="Your name"><br>
+    <input type="password" id="jPin" placeholder="Last 4 digits of your phone" inputmode="numeric" maxlength="4"><br>
+    <button class="btn green" id="joinBtn">Join</button>
+    <p><small>Organizer? <a href="#admin" id="toAdmin">Open the admin view</a></small></p>
   </section>
-
-  <!-- ============ APP ============ -->
-  <section id="app" class="hidden">
-    <nav>
-      <button data-tab="register" class="active">📝 Register</button>
-      <button data-tab="santa">🎁 Santa For</button>
-      <button data-tab="admin" id="navAdmin" class="secondary hidden">👑 Admin</button>
-    </nav>
-
-    <!-- REGISTER -->
-    <div class="card tab" id="tab-register">
-      <h2>📝 Register</h2>
-      <div id="regDone" class="msg ok hidden">✅ You're registered! After the draw, open <b>🎁 Santa For</b> and enter your PIN.</div>
-      <div id="regClosed" class="msg err hidden">Names have already been drawn. Registration is closed.</div>
-      <form id="regForm">
-        <div class="row">
-          <div><label>Full name *</label><input name="name" required maxlength="100" /></div>
-          <div><label>Email</label><input name="email" readonly /></div>
-        </div>
-        <label>Phone number *</label>
-        <input name="phone" type="tel" required pattern="[+0-9()\-\s]{7,20}" placeholder="+1 555 123 4567" />
-        <label>Delivery address *</label>
-        <textarea name="address" required maxlength="400" placeholder="Street, apt, city, state, postal code, country"></textarea>
-        <div class="row">
-          <div><label>💚 Gift preferences</label><textarea name="prefer" maxlength="400" placeholder="Coffee, books, board games..."></textarea></div>
-          <div><label>🚫 Please avoid</label><textarea name="avoid" maxlength="400" placeholder="Nuts, scented candles..."></textarea></div>
-        </div>
-        <div class="row">
-          <div><label>🔐 6-digit PIN *</label><input name="pin" class="pin" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" required autocomplete="new-password" /></div>
-          <div><label>Confirm PIN *</label><input name="pin2" class="pin" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" required autocomplete="new-password" /></div>
-        </div>
-        <p class="hint">Your PIN unlocks your match. It is never saved and <b>cannot be recovered</b>, not even by the admin.</p>
-        <label style="font-weight:normal"><input type="checkbox" required style="width:auto" />
-          I agree that my details are stored in the shared team file and shown to my Secret Santa.</label>
-        <button type="submit" class="green" id="regBtn">Register 🎄</button>
-      </form>
-      <div id="regMsg"></div>
+  <section id="dashView" class="card hidden">
+    <div id="pView">
+      <h2>Hello, <span class="who"></span>! 👋</h2>
+      <p class="st"></p><div class="roller">⏳</div><div class="details hidden"></div>
     </div>
-
-    <!-- SANTA FOR -->
-    <div class="card tab hidden" id="tab-santa">
-      <h2>🎁 Who am I Secret Santa for?</h2>
-      <div id="santaWait" class="msg err">⏳ Names haven't been drawn yet. This page updates automatically.</div>
-      <form id="santaForm" class="hidden">
-        <label>Enter your 6-digit PIN</label>
-        <input id="santaPin" class="pin" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" required autocomplete="off" />
-        <br /><button type="submit" class="green" id="santaBtn">Reveal 🔓</button>
-      </form>
-      <div id="santaMsg"></div>
-      <div id="santaOut"></div>
-    </div>
-
-    <!-- ADMIN -->
-    <div class="card tab hidden" id="tab-admin">
-      <h2>👑 Master admin</h2>
-      <p class="big"><b id="cntReg">0</b> registered · <b id="cntOnline">0</b> online · Draw: <b id="drawState">Not drawn</b></p>
-      <table>
-        <thead><tr><th>#</th><th>Name</th><th>Email</th><th>Registered</th></tr></thead>
-        <tbody id="partBody"></tbody>
-      </table>
-      <br />
-      <button id="drawBtn" class="green">🎲 Draw names</button>
-      <button id="resetBtn" class="secondary">♻️ Reset draw</button>
-      <div id="adminMsg"></div>
-      <p class="hint">Pairs are encrypted with each person's PIN, so this screen never shows who got whom.</p>
-    </div>
+    <button class="btn grey" id="logoutBtn">Log out</button>
   </section>
+</div>
+
+<!-- ===================== ADMIN VIEW ===================== -->
+<div id="adminApp" class="hidden">
+  <div class="card">
+    <h2>Room</h2>
+    <p>Room code: <span class="code" id="roomCode"></span>
+       <button class="btn blue" id="copyLinkBtn">📋 Copy join link</button></p>
+    <p><small>Keep this tab open during the event, because it acts as the host. Participants can open the join link,
+      or open their own copy of this file and type the room code.</small></p>
+  </div>
+
+  <div class="card">
+    <h2>1. Upload participants (Excel)</h2>
+    <p><small>First sheet, first row = headers: <b>name, phone, email, address, preferences</b>.
+      Each person's PIN is the <b>last 4 digits of their phone number</b>, so every row needs a phone number with at least 4 digits.
+      Uploading again replaces the list and resets the draw.</small></p>
+    <input type="file" id="xlsFile" accept=".xlsx,.xls,.csv,.ods">
+    <button class="btn blue" id="uploadBtn">Upload</button>
+    <button class="btn grey" id="templateBtn">⬇ Excel Template</button>
+  </div>
+
+  <div class="card">
+    <h2>2. Run the draw</h2>
+    <p>Status: <span id="badge" class="status s-idle">Not drawn</span> &nbsp;
+      <small>Online now: <b id="onlineCount">0</b> / <span id="total">0</span></small></p>
+    <button class="btn green" id="drawBtn">🎲 Draw Names</button>
+    <button class="btn red" id="revealBtn">🎁 Reveal</button>
+    <button class="btn grey" id="resetBtn">↺ Reset Draw</button>
+  </div>
+
+  <div class="card">
+    <h2>3. Linked data file</h2>
+    <p>Linked file: <b id="fileName">none</b></p>
+    <div id="fsaButtons">
+      <button class="btn blue" id="linkFileBtn">🔗 Link data.json (new)</button>
+      <button class="btn blue" id="openFileBtn">📂 Open existing data.json</button>
+    </div>
+    <p id="fsaNote" class="hidden"><small>Your browser can't link files directly (use Chrome or Edge for that). Use Export and Import instead.</small></p>
+    <button class="btn grey" id="exportJsonBtn">⬇ Export JSON</button>
+    <input type="file" id="jsonFile" accept=".json" class="hidden">
+    <button class="btn grey" id="importJsonBtn">⬆ Import JSON</button>
+    <button class="btn grey" id="exportXlsBtn">⬇ Export Pairings + PINs (Excel)</button>
+    <button class="btn red" id="clearBtn">🗑 Delete All Data</button>
+  </div>
+
+  <div class="card hidden" id="previewCard">
+    <div class="banner" id="previewBanner"></div>
+    <div id="preview">
+      <h2>Hello, <span class="who"></span>! 👋</h2>
+      <p class="st"></p><div class="roller">⏳</div><div class="details hidden"></div>
+    </div>
+    <button class="btn grey" id="closePreviewBtn">Close preview</button>
+  </div>
+
+  <div class="card">
+    <h2>Participants</h2>
+    <label><input type="checkbox" id="showPairs"> Show pairings (admin only, so be careful when screen-sharing)</label>
+    <div id="tableWrap"></div>
+  </div>
+</div>
 </main>
 
 <script>
-/* ================= CONFIG ================= */
-const HEARTBEAT_MS = 2000;      // live sync check
-const PRESENCE_MS  = 10000;     // how often "I'm online" is written
-const ONLINE_MS    = 30000;     // counted as online if seen within this time
-const ITER = 300000;            // PBKDF2 iterations (slows PIN guessing)
-const EC = { name:'ECDH', namedCurve:'P-256' };
-
-/* ================= STATE / HELPERS ================= */
-let fileHandle = null, lastMod = 0, db = emptyDb(), me = { name:'', email:'' }, lastPresence = 0, writing = Promise.resolve();
-const clientId = crypto.randomUUID();
-function emptyDb() { return { version:1, admin:null, drawnAt:null, participants:[], assignments:{}, heartbeat:{} }; }
-const $ = s => document.querySelector(s);
-const enc = new TextEncoder(), dec = new TextDecoder();
-const rand = n => crypto.getRandomValues(new Uint8Array(n));
-const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
-const ub64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+/* ================= Shared helpers ================= */
+const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const norm = e => String(e || '').trim().toLowerCase();
-const fmt = t => t ? new Date(t).toLocaleString() : '-';
-const msg = (el, t, ok = true) => $(el).innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${esc(t)}</div>`;
-const sha = async s => b64(await crypto.subtle.digest('SHA-256', enc.encode(s)));
-let adminOk = false;
+let msgTimer;
+function flash(t, ok = true) {
+  $('msg').innerHTML = `<div class="msg ${ok ? 'ok' : 'err'}">${esc(t)}</div>`;
+  clearTimeout(msgTimer); msgTimer = setTimeout(() => $('msg').innerHTML = '', 4500);
+}
+const randInt = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+const randId = len => Array.from({length: len}, () => 'abcdefghjkmnpqrstuvwxyz23456789'[randInt(31)]).join('');
 
-/* ================= FILE I/O ================= */
-if (!('showOpenFilePicker' in window)) {
-  msg('#loginMsg', 'This browser cannot access shared files. Please use Chrome or Edge on a desktop computer.', false);
-  $('#openBtn').disabled = $('#createBtn').disabled = true;
+function makeRoller(el) {
+  let t = null;
+  return {
+    start(list) { if (t || !list.length) return; t = setInterval(() => el.textContent = list[randInt(list.length)], 90); },
+    stop() { clearInterval(t); t = null; }
+  };
 }
-$('#loginName').value = localStorage.getItem('ss.name') || '';
-$('#loginEmail').value = localStorage.getItem('ss.email') || '';
-const JSON_TYPE = [{ description:'JSON', accept:{ 'application/json':['.json'] } }];
-
-async function readDb() {
-  const f = await fileHandle.getFile();
-  const text = await f.text();
-  return { d: text.trim() ? { ...emptyDb(), ...JSON.parse(text) } : emptyDb(), mod: f.lastModified };
-}
-async function writeDb(d) {
-  const w = await fileHandle.createWritable();
-  await w.write(JSON.stringify(d, null, 2));
-  await w.close();
-}
-/* Re-read the latest file, apply a change, and write it back (one write at a time). */
-function mutate(fn) {
-  writing = writing.catch(() => {}).then(async () => {
-    const { d } = await readDb();
-    const result = await fn(d);
-    await writeDb(d);
-    db = d;
-    lastMod = (await fileHandle.getFile()).lastModified;
-    await render();
-    return result;
-  });
-  return writing;
-}
-
-/* ================= LOGIN ================= */
-function readLogin() {
-  me.name = $('#loginName').value.trim();
-  me.email = norm($('#loginEmail').value);
-  if (!me.name) throw new Error('Please enter your name.');
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(me.email)) throw new Error('Please enter a valid email.');
-  localStorage.setItem('ss.name', me.name);
-  localStorage.setItem('ss.email', me.email);
-}
-$('#openBtn').onclick = async () => {
-  try { readLogin(); [fileHandle] = await showOpenFilePicker({ types:JSON_TYPE }); await connect(); }
-  catch (e) { if (e.name !== 'AbortError') msg('#loginMsg', e.message, false); }
-};
-$('#createBtn').onclick = async () => {
-  try {
-    readLogin();
-    fileHandle = await showSaveFilePicker({ suggestedName:'secret-santa.json', types:JSON_TYPE });
-    await writeDb(emptyDb());
-    await connect();
-  } catch (e) { if (e.name !== 'AbortError') msg('#loginMsg', e.message, false); }
-};
-
-async function connect() {
-  if ((await fileHandle.requestPermission({ mode:'readwrite' })) !== 'granted') throw new Error('Read/write access to the file is required.');
-  /* First person to log in becomes master admin. A random key stays in this browser;
-     only its hash goes into the file, so others can't take over by typing the same email. */
-  await mutate(async d => {
-    if (!d.admin) {
-      const key = b64(rand(32));
-      localStorage.setItem('ss.adminKey.' + fileHandle.name, key);
-      d.admin = { name:me.name, email:me.email, keyHash: await sha(key), at:Date.now() };
+// Paints a participant view (used by participants AND by the admin preview)
+function paintView(v, root, roller) {
+  const q = s => root.querySelector(s);
+  const r = q('.roller'), d = q('.details'), st = q('.st');
+  q('.who').textContent = v.name;
+  if (v.status === 'idle') {
+    roller.stop(); r.className = 'roller'; r.textContent = '⏳';
+    st.textContent = 'Waiting for the organizer to draw names…'; d.classList.add('hidden');
+  } else if (v.status === 'drawn') {
+    r.className = 'roller'; st.textContent = '🎲 Names are rolling… wait for the reveal!';
+    roller.start(v.others); d.classList.add('hidden');
+  } else {
+    roller.stop(); r.className = 'roller final';
+    const x = v.recipient;
+    r.textContent = x ? '🎁 ' + x.name : '—';
+    st.textContent = 'You are the Secret Santa for:';
+    if (x) {
+      d.innerHTML = `<p><b>Preferences:</b> ${esc(x.preferences) || '—'}</p>
+        <p><b>Address:</b> ${esc(x.address) || '—'}</p><p><b>Phone:</b> ${esc(x.phone) || '—'}</p>`;
+      d.classList.remove('hidden');
     }
-    d.heartbeat[clientId] = { name:me.name, email:me.email, lastSeen:Date.now() };
-  });
-  lastPresence = Date.now();
-  $('#who').textContent = `👤 ${me.name}${adminOk ? ' (admin)' : ''}`;
-  $('#loginCard').classList.add('hidden');
-  $('#app').classList.remove('hidden');
-  $('#regForm').name.value = me.name;
-  $('#regForm').email.value = me.email;
-  setInterval(heartbeat, HEARTBEAT_MS);
-}
-
-/* ================= HEARTBEAT (every 2 s) ================= */
-async function heartbeat() {
-  try {
-    const f = await fileHandle.getFile();
-    if (f.lastModified !== lastMod) {           // someone changed the file, so reload it
-      db = { ...emptyDb(), ...JSON.parse((await f.text()) || '{}') };
-      lastMod = f.lastModified;
-      await render();
-    }
-    if (Date.now() - lastPresence > PRESENCE_MS) {
-      lastPresence = Date.now();
-      await mutate(d => {
-        const now = Date.now();
-        for (const [id, h] of Object.entries(d.heartbeat)) if (now - h.lastSeen > 3600000) delete d.heartbeat[id];
-        d.heartbeat[clientId] = { name:me.name, email:me.email, lastSeen:now };
-      });
-    }
-    $('#status').textContent = `🟢 Live · ${new Date().toLocaleTimeString()}`;
-  } catch (e) {
-    $('#status').textContent = '🔴 Sync paused, retrying…';   // e.g. file busy while syncing
-    console.warn(e);
   }
 }
-
-/* ================= RENDER ================= */
-async function render() {
-  const key = localStorage.getItem('ss.adminKey.' + fileHandle.name);
-  adminOk = !!(db.admin && key && norm(db.admin.email) === me.email && (await sha(key)) === db.admin.keyHash);
-  const drawn = !!db.drawnAt;
-  const registered = db.participants.some(p => p.email === me.email);
-
-  $('#navAdmin').classList.toggle('hidden', !adminOk);
-  $('#who').textContent = `👤 ${me.name}${adminOk ? ' (admin)' : ''}`;
-  $('#regDone').classList.toggle('hidden', !registered);
-  $('#regClosed').classList.toggle('hidden', !drawn || registered);
-  $('#regForm').classList.toggle('hidden', registered || drawn);
-
-  $('#santaWait').classList.toggle('hidden', drawn);
-  $('#santaForm').classList.toggle('hidden', !drawn || !!$('#santaOut').innerHTML);
-  if (!drawn) $('#santaOut').innerHTML = '';
-  if (drawn && !registered) $('#santaWait').classList.add('hidden');
-
-  if (!adminOk) return;
-  const now = Date.now();
-  $('#cntReg').textContent = db.participants.length;
-  $('#cntOnline').textContent = Object.values(db.heartbeat).filter(h => now - h.lastSeen < ONLINE_MS).length;
-  $('#drawState').textContent = drawn ? `Drawn ${fmt(db.drawnAt)}` : 'Not drawn';
-  const online = new Set(Object.values(db.heartbeat).filter(h => now - h.lastSeen < ONLINE_MS).map(h => h.email));
-  $('#partBody').innerHTML = db.participants.map((p, i) => `<tr><td>${i + 1}</td>
-    <td><span class="dot ${online.has(p.email) ? 'on' : ''}"></span>${esc(p.name)}</td>
-    <td>${esc(p.email)}</td><td>${esc(fmt(p.registeredAt))}</td></tr>`).join('');
-  $('#drawBtn').disabled = drawn;
+function setConn(text, ok) {
+  $('connBadge').innerHTML = text ? `<span class="dot ${ok ? 'on' : ''}"></span> ${esc(text)}` : '';
 }
 
-/* ================= TABS ================= */
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('nav button').forEach(x => x.classList.remove('active'));
-  b.classList.add('active');
-  document.querySelectorAll('.tab').forEach(t => t.classList.add('hidden'));
-  $('#tab-' + b.dataset.tab).classList.remove('hidden');
-});
+/* ================= Routing ================= */
+const isAdmin = location.hash.startsWith('#admin');
+$('toAdmin').onclick = e => { e.preventDefault(); location.hash = '#admin'; location.reload(); };
+if (isAdmin) startAdmin(); else startParticipant();
 
-/* ================= CRYPTO =================
-   Register: create a key pair; the private key is locked with the PIN.
-   Draw: each giver's match is encrypted to their public key.
-   Reveal: the PIN unlocks the private key, which decrypts the match. */
-async function pinKey(pin, salt) {
-  const base = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({ name:'PBKDF2', salt, iterations:ITER, hash:'SHA-256' },
-    base, { name:'AES-GCM', length:256 }, false, ['wrapKey', 'unwrapKey']);
-}
-async function makeKeys(pin) {
-  const kp = await crypto.subtle.generateKey(EC, true, ['deriveKey']);
-  const salt = rand(16), iv = rand(12);
-  const wrapped = await crypto.subtle.wrapKey('pkcs8', kp.privateKey, await pinKey(pin, salt), { name:'AES-GCM', iv });
-  return { pub: b64(await crypto.subtle.exportKey('raw', kp.publicKey)), salt: b64(salt), iv: b64(iv), wrapped: b64(wrapped) };
-}
-async function sealFor(pubB64, obj) {
-  const pub = await crypto.subtle.importKey('raw', ub64(pubB64), EC, false, []);
-  const eph = await crypto.subtle.generateKey(EC, true, ['deriveKey']);
-  const aes = await crypto.subtle.deriveKey({ name:'ECDH', public:pub }, eph.privateKey, { name:'AES-GCM', length:256 }, false, ['encrypt']);
-  const iv = rand(12);
-  const ct = await crypto.subtle.encrypt({ name:'AES-GCM', iv }, aes, enc.encode(JSON.stringify(obj)));
-  return { eph: b64(await crypto.subtle.exportKey('raw', eph.publicKey)), iv: b64(iv), ct: b64(ct) };
-}
-async function openSealed(p, box, pin) {
-  let priv;
-  try {
-    priv = await crypto.subtle.unwrapKey('pkcs8', ub64(p.wrapped), await pinKey(pin, ub64(p.salt)),
-      { name:'AES-GCM', iv:ub64(p.iv) }, EC, false, ['deriveKey']);
-  } catch { throw new Error('Incorrect PIN.'); }
-  const eph = await crypto.subtle.importKey('raw', ub64(box.eph), EC, false, []);
-  const aes = await crypto.subtle.deriveKey({ name:'ECDH', public:eph }, priv, { name:'AES-GCM', length:256 }, false, ['decrypt']);
-  return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name:'AES-GCM', iv:ub64(box.iv) }, aes, ub64(box.ct))));
-}
+/* =========================================================
+   ADMIN (host) – holds all data, never sends pairings out
+   ========================================================= */
+function startAdmin() {
+  $('adminApp').classList.remove('hidden');
+  $('title').textContent = '🎅 Secret Santa – Admin';
 
-/* ================= REGISTER ================= */
-const WEAK = new Set(['000000','111111','123456','654321','121212','112233','999999']);
-$('#regForm').onsubmit = async e => {
-  e.preventDefault();
-  const f = Object.fromEntries(new FormData(e.target));
-  if (!/^\d{6}$/.test(f.pin)) return msg('#regMsg', 'The PIN must be exactly 6 digits.', false);
-  if (f.pin !== f.pin2) return msg('#regMsg', 'The PINs do not match.', false);
-  if (WEAK.has(f.pin)) return msg('#regMsg', 'That PIN is too easy to guess. Please choose another.', false);
-  $('#regBtn').disabled = true;
-  msg('#regMsg', 'Saving securely…');
-  try {
-    const keys = await makeKeys(f.pin);
-    await mutate(d => {
-      if (d.drawnAt) throw new Error('Names have already been drawn.');
-      if (d.participants.some(p => p.email === me.email)) throw new Error('You are already registered.');
-      d.participants.push({
-        id: crypto.randomUUID(), name: f.name.trim(), email: me.email, phone: f.phone.trim(),
-        address: f.address.trim(), prefer: f.prefer.trim(), avoid: f.avoid.trim(), registeredAt: Date.now(), ...keys
-      });
+  const KEY = 'ssAdminData';
+  let state = null;
+  try { state = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (!state || !Array.isArray(state.participants)) state = { participants: [], pairs: {}, status: 'idle' };
+  if (!state.roomId) state.roomId = 'santa-' + randId(10);
+  const EMPTY = () => ({ roomId: state.roomId, participants: [], pairs: {}, status: 'idle' });
+
+  let fileHandle = null, previewName = null;
+  const authed = new Map();               // connection -> participant name
+  const previewRoller = makeRoller(document.querySelector('#preview .roller'));
+
+  /* ---- persistence: browser + linked file + live push ---- */
+  async function save() {
+    localStorage.setItem(KEY, JSON.stringify(state));
+    if (fileHandle) {
+      try { const w = await fileHandle.createWritable(); await w.write(JSON.stringify(state, null, 2)); await w.close(); }
+      catch (e) { flash('Could not write to the linked file: ' + e.message, false); }
+    }
+    broadcast(); render();
+  }
+  function userView(name) {
+    const me = state.participants.find(p => p.name === name);
+    if (!me) return null;
+    const v = { name, status: state.status, others: state.participants.map(p => p.name).filter(n => n !== name) };
+    if (state.status === 'revealed') {
+      const r = state.participants.find(p => p.name === state.pairs[name]);
+      if (r) v.recipient = { name: r.name, preferences: r.preferences, address: r.address, phone: r.phone };
+    }
+    return v;
+  }
+  function broadcast() {
+    for (const [c, name] of authed) {
+      const v = userView(name);
+      if (v) c.send({ t: 'view', view: v });
+      else { c.send({ t: 'auth', ok: false, error: 'You are no longer on the participant list.' }); authed.delete(c); }
+    }
+  }
+
+  /* ---- peer host ---- */
+  const peer = new Peer(state.roomId);
+  setConn('Starting room…', false);
+  peer.on('open', () => setConn('Room open', true));
+  peer.on('disconnected', () => { setConn('Reconnecting…', false); peer.reconnect(); });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id') { setConn('Room busy', false); flash('This room is already open in another tab or window. Close it and reload.', false); }
+    else if (e.type !== 'peer-unavailable') flash('Connection issue: ' + e.type, false);
+  });
+  peer.on('connection', c => {
+    let tries = 0;
+    c.on('data', m => {
+      if (!m || m.t !== 'login') return;
+      if (++tries > 5) return c.close();
+      const name = String(m.name || '').trim().toLowerCase();
+      const pin = String(m.pin || '').replace(/\D/g, '');
+      const p = state.participants.find(x => x.name.toLowerCase() === name);
+      if (!p || pin !== p.pin) return c.send({ t: 'auth', ok: false, error: 'Name or PIN is incorrect. Your PIN is the last 4 digits of your phone number.' });
+      authed.set(c, p.name);
+      c.send({ t: 'auth', ok: true, view: userView(p.name) });
+      render();
     });
-    e.target.reset();
-    msg('#regMsg', '🎉 Registered! Remember your PIN.');
-  } catch (err) { msg('#regMsg', err.message, false); }
-  finally { $('#regBtn').disabled = false; }
-};
+    c.on('close', () => { authed.delete(c); render(); });
+  });
 
-/* ================= SANTA FOR (reveal) ================= */
-let fails = 0;
-$('#santaForm').onsubmit = async e => {
-  e.preventDefault();
-  const pin = $('#santaPin').value.trim();
-  $('#santaBtn').disabled = true;
-  msg('#santaMsg', 'Unlocking…');
-  try {
-    if (fails >= 3) await new Promise(r => setTimeout(r, Math.min(30000, 2000 * 2 ** (fails - 3))));
-    const p = db.participants.find(x => x.email === me.email);
-    if (!p) throw new Error('You are not registered for this draw.');
-    const box = db.assignments[me.email];
-    if (!box) throw new Error('No match found for you. Ask the admin to check the draw.');
-    const r = await openSealed(p, box, pin);
-    fails = 0;
-    $('#santaMsg').innerHTML = '';
-    $('#santaForm').classList.add('hidden');
-    $('#santaOut').innerHTML = `
-      <div class="reveal">
-        <div>🎅 Hi ${esc(p.name)}, you are Secret Santa for…</div>
-        <h1>🎁 ${esc(r.name)}</h1>
-        <p><b>📦 Address:</b> ${esc(r.address)}</p>
-        <p><b>📞 Phone:</b> ${esc(r.phone)}</p>
-        <p><b>✉️ Email:</b> ${esc(r.email)}</p>
-        <p><b>💚 Preferences:</b> ${esc(r.prefer || '-')}</p>
-        <p><b>🚫 Please avoid:</b> ${esc(r.avoid || '-')}</p>
-        <p class="hint">🤫 Keep it secret!</p>
-        <button class="secondary" id="hideBtn">🙈 Hide</button>
-      </div>`;
-    $('#hideBtn').onclick = () => { $('#santaOut').innerHTML = ''; render(); };
-  } catch (err) {
-    if (err.message === 'Incorrect PIN.') fails++;
-    msg('#santaMsg', '❌ ' + err.message, false);
-  } finally { $('#santaBtn').disabled = false; $('#santaPin').value = ''; }
-};
+  /* ---- render ---- */
+  function render() {
+    const s = state, labels = { idle: 'Not drawn', drawn: 'Drawn – names rolling', revealed: 'Revealed' };
+    const online = new Set(authed.values());
+    $('roomCode').textContent = s.roomId;
+    $('badge').textContent = labels[s.status]; $('badge').className = 'status s-' + s.status;
+    $('onlineCount').textContent = online.size; $('total').textContent = s.participants.length;
+    $('drawBtn').disabled = s.participants.length < 3 || s.status !== 'idle';
+    $('revealBtn').disabled = s.status !== 'drawn';
+    $('resetBtn').disabled = s.status === 'idle';
+    $('fileName').textContent = fileHandle ? fileHandle.name : 'none';
 
-/* ================= ADMIN: DRAW ================= */
-function shuffle(a) {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-$('#drawBtn').onclick = async () => {
-  if (!adminOk) return;
-  if (db.participants.length < 3) return msg('#adminMsg', 'You need at least 3 participants.', false);
-  if (!confirm(`Draw names for ${db.participants.length} participants? Registration will close.`)) return;
-  $('#drawBtn').disabled = true;
-  msg('#adminMsg', 'Drawing and encrypting…');
-  try {
-    await mutate(async d => {
-      if (d.drawnAt) throw new Error('Names were already drawn.');
-      // One big loop: everyone gives to the next person, so nobody draws themselves
-      const order = shuffle([...d.participants]);
-      d.assignments = {};
-      for (let i = 0; i < order.length; i++) {
-        const giver = order[i], r = order[(i + 1) % order.length];
-        d.assignments[giver.email] = await sealFor(giver.pub, {
-          name:r.name, email:r.email, phone:r.phone, address:r.address, prefer:r.prefer, avoid:r.avoid });
+    if (!s.participants.length) $('tableWrap').innerHTML = '<p>No participants uploaded yet.</p>';
+    else {
+      const show = $('showPairs').checked;
+      let h = '<table><thead><tr><th></th><th>Name (username)</th><th>PIN</th><th>Phone</th><th>Email</th><th>Address</th><th>Preferences</th><th>Gives to</th><th></th></tr></thead><tbody>';
+      s.participants.forEach(p => {
+        const on = online.has(p.name);
+        const giv = s.pairs[p.name] ? (show ? '<b>' + esc(s.pairs[p.name]) + '</b>' : '••••') : '—';
+        h += `<tr><td><span class="dot ${on ? 'on' : ''}" title="${on ? 'online' : 'offline'}"></span></td>
+          <td><b>${esc(p.name)}</b></td><td class="code">${esc(p.pin)}</td><td>${esc(p.phone)}</td><td>${esc(p.email)}</td>
+          <td>${esc(p.address)}</td><td>${esc(p.preferences)}</td><td>${giv}</td>
+          <td><button class="btn grey viewAs" data-name="${esc(p.name)}">👁 View as</button></td></tr>`;
+      });
+      $('tableWrap').innerHTML = h + '</tbody></table>';
+    }
+    // live impersonation preview
+    if (previewName) {
+      const v = userView(previewName);
+      if (!v) closePreview();
+      else {
+        $('previewCard').classList.remove('hidden');
+        $('previewBanner').textContent = '👁 Viewing the tool as ' + v.name + ' (admin preview, live)';
+        paintView(v, $('preview'), previewRoller);
       }
-      d.drawnAt = Date.now();
+    }
+  }
+  function closePreview() { previewName = null; previewRoller.stop(); $('previewCard').classList.add('hidden'); }
+
+  /* ---- room link ---- */
+  $('copyLinkBtn').onclick = async () => {
+    const link = location.href.split('#')[0] + '#join=' + state.roomId;
+    try { await navigator.clipboard.writeText(link); flash('Join link copied: ' + link); }
+    catch { prompt('Copy this join link:', link); }
+  };
+
+  /* ---- Excel upload (PIN = last 4 digits of phone) ---- */
+  $('uploadBtn').onclick = () => {
+    if (typeof XLSX === 'undefined') return flash('The Excel library failed to load (it needs an internet connection).', false);
+    const f = $('xlsFile').files[0]; if (!f) return flash('Choose a spreadsheet first.', false);
+    const rd = new FileReader();
+    rd.onload = e => {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: false })
+          .filter(r => r.some(c => String(c).trim()));
+        if (rows.length < 2) return flash('The sheet has no data rows.', false);
+        const head = rows[0].map(h => String(h).trim().toLowerCase());
+        const col = k => head.findIndex(h => h.includes(k));
+        const ix = { name: col('name'), phone: col('phone'), email: col('mail'), address: col('address'), preferences: col('pref') };
+        if (ix.name < 0) return flash('The first row needs a "name" header.', false);
+        if (ix.phone < 0) return flash('The first row needs a "phone" header, because the PIN comes from the phone number.', false);
+        const get = (r, k) => ix[k] >= 0 ? String(r[ix[k]] ?? '').trim() : '';
+
+        const seen = new Set(), list = [], badPhones = [];
+        for (const r of rows.slice(1)) {
+          const name = get(r, 'name'); if (!name) continue;
+          if (seen.has(name.toLowerCase())) return flash(`Duplicate name "${name}". Names must be unique.`, false);
+          seen.add(name.toLowerCase());
+
+          const phone = get(r, 'phone');
+          const digits = phone.replace(/\D/g, '');          // strip spaces, dashes, +, brackets
+          if (digits.length < 4) { badPhones.push(name); continue; }
+
+          list.push({ name, phone, email: get(r, 'email'), address: get(r, 'address'),
+                      preferences: get(r, 'preferences'), pin: digits.slice(-4) });
+        }
+        if (badPhones.length)
+          return flash('These people need a phone number with at least 4 digits: ' + badPhones.join(', '), false);
+        if (!list.length) return flash('No valid participants found.', false);
+
+        if (state.participants.length && !confirm('Replace the current list and reset the draw?')) return;
+        state = { roomId: state.roomId, participants: list, pairs: {}, status: 'idle' };
+        save(); flash(`Uploaded ${list.length} participants. Each PIN is the last 4 digits of that person's phone number.`);
+      } catch (err) { console.error(err); flash('Could not read this file.', false); }
+    };
+    rd.readAsArrayBuffer(f);
+  };
+  $('templateBtn').onclick = () => {
+    if (typeof XLSX === 'undefined') return flash('The Excel library failed to load.', false);
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['name', 'phone', 'email', 'address', 'preferences'],
+      ['Alice', '555-0101', 'alice@example.com', '12 Elm St, Springfield', 'Books'],
+      ['Bob', '555-0102', 'bob@example.com', '34 Oak Ave, Springfield', 'Coffee'],
+      ['Carol', '555-0103', 'carol@example.com', '56 Pine Rd, Springfield', 'Board games']]);
+    ws['!cols'] = [{wch:14},{wch:16},{wch:24},{wch:30},{wch:24}];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Participants');
+    XLSX.writeFile(wb, 'secret-santa-template.xlsx');
+  };
+
+  /* ---- draw / reveal / reset / clear ---- */
+  $('drawBtn').onclick = () => {
+    const a = state.participants.map(p => p.name);
+    if (a.length < 3) return flash('You need at least 3 participants.', false);
+    for (let i = a.length - 1; i > 0; i--) { const j = randInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+    const pairs = {}; a.forEach((n, i) => pairs[n] = a[(i + 1) % a.length]);   // one chain: no self, no A↔B
+    state.pairs = pairs; state.status = 'drawn'; save();
+    flash('Names drawn. Everyone connected now sees names rolling.');
+  };
+  $('revealBtn').onclick = () => { state.status = 'revealed'; save(); flash('Revealed on every connected screen!'); };
+  $('resetBtn').onclick = () => { if (!confirm('Discard the current pairings?')) return; state.pairs = {}; state.status = 'idle'; save(); };
+  $('clearBtn').onclick = () => {
+    if (!confirm('Delete ALL participants and pairings?')) return;
+    state = EMPTY(); closePreview(); save(); flash('All data deleted.');
+  };
+
+  /* ---- linked data.json (File System Access API) ---- */
+  const fsa = 'showSaveFilePicker' in window;
+  if (!fsa) { $('fsaButtons').classList.add('hidden'); $('fsaNote').classList.remove('hidden'); }
+  const jsonType = [{ description: 'JSON', accept: { 'application/json': ['.json'] } }];
+  $('linkFileBtn').onclick = async () => {
+    try { fileHandle = await window.showSaveFilePicker({ suggestedName: 'data.json', types: jsonType }); await save(); flash('Linked. Every change is now saved to ' + fileHandle.name); }
+    catch (e) { if (e.name !== 'AbortError') flash(e.message, false); }
+  };
+  $('openFileBtn').onclick = async () => {
+    try {
+      const [h] = await window.showOpenFilePicker({ types: jsonType });
+      const d = JSON.parse(await (await h.getFile()).text());
+      if (!Array.isArray(d.participants)) throw new Error('This is not a Secret Santa data file.');
+      if (d.roomId && d.roomId !== state.roomId) flash('Note: this file uses a different room code. Reload the page to host that room.');
+      state = { roomId: d.roomId || state.roomId, participants: d.participants, pairs: d.pairs || {}, status: d.status || 'idle' };
+      fileHandle = h; await save(); flash('Loaded and linked ' + h.name);
+    } catch (e) { if (e.name !== 'AbortError') flash(e.message, false); }
+  };
+
+  /* ---- fallback export / import ---- */
+  $('exportJsonBtn').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+    a.download = 'data.json'; a.click(); URL.revokeObjectURL(a.href);
+  };
+  $('importJsonBtn').onclick = () => $('jsonFile').click();
+  $('jsonFile').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = ev => {
+      try {
+        const d = JSON.parse(ev.target.result);
+        if (!Array.isArray(d.participants)) throw 0;
+        state = { roomId: state.roomId, participants: d.participants, pairs: d.pairs || {}, status: d.status || 'idle' };
+        save(); flash('JSON imported.');
+      } catch { flash('Invalid JSON file.', false); }
+      e.target.value = '';
+    };
+    r.readAsText(f);
+  };
+  $('exportXlsBtn').onclick = () => {
+    if (typeof XLSX === 'undefined') return flash('The Excel library failed to load.', false);
+    const rows = [['Name', 'PIN', 'Gives to', 'Recipient phone', 'Recipient address', 'Recipient preferences']];
+    state.participants.forEach(p => {
+      const r = state.participants.find(x => x.name === state.pairs[p.name]) || {};
+      rows.push([p.name, p.pin, r.name || '', r.phone || '', r.address || '', r.preferences || '']);
     });
-    msg('#adminMsg', '✅ Names drawn! Everyone can now open 🎁 Santa For.');
-  } catch (e) { msg('#adminMsg', e.message, false); }
-};
-$('#resetBtn').onclick = async () => {
-  if (!adminOk || !confirm('Delete the draw and reopen registration?')) return;
-  try {
-    await mutate(d => { d.assignments = {}; d.drawnAt = null; });
-    msg('#adminMsg', 'Draw reset. Registration is open again.');
-  } catch (e) { msg('#adminMsg', e.message, false); }
-};
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Pairings');
+    XLSX.writeFile(wb, 'secret-santa-pairings.xlsx');
+  };
+
+  /* ---- impersonation ---- */
+  $('tableWrap').addEventListener('click', e => {
+    const b = e.target.closest('.viewAs'); if (!b) return;
+    previewName = b.getAttribute('data-name'); previewRoller.stop(); render();
+    $('previewCard').scrollIntoView({ behavior: 'smooth' });
+  });
+  $('closePreviewBtn').onclick = closePreview;
+  $('showPairs').onchange = render;
+  window.addEventListener('beforeunload', e => { if (authed.size) { e.preventDefault(); e.returnValue = ''; } });
+
+  localStorage.setItem(KEY, JSON.stringify(state));
+  render();
+}
+
+/* =========================================================
+   PARTICIPANT – connects to the admin's browser
+   ========================================================= */
+function startParticipant() {
+  $('participantApp').classList.remove('hidden');
+  const roller = makeRoller(document.querySelector('#pView .roller'));
+  let peer = null, conn = null, wanted = false, retryTimer = null;
+
+  const m = location.hash.match(/#join=([\w-]+)/);
+  $('jRoom').value = m ? m[1] : (sessionStorage.getItem('ssRoom') || '');
+  $('jName').value = sessionStorage.getItem('ssName') || '';
+
+  function showJoin() {
+    roller.stop(); $('dashView').classList.add('hidden'); $('joinView').classList.remove('hidden'); setConn('');
+  }
+  function scheduleRetry() {
+    if (!wanted || retryTimer) return;
+    retryTimer = setTimeout(() => { retryTimer = null; dial(); }, 3000);
+  }
+  function dial() {
+    if (!wanted || !peer || peer.destroyed) return;
+    if (peer.disconnected) { peer.reconnect(); return scheduleRetry(); }
+    if (conn) { try { conn.close(); } catch {} }
+    setConn('Connecting to organizer…', false);
+    const c = conn = peer.connect(sessionStorage.getItem('ssRoom'), { reliable: true });
+    c.on('open', () => c.send({ t: 'login', name: sessionStorage.getItem('ssName'), pin: sessionStorage.getItem('ssPin') }));
+    c.on('data', msg => {
+      if (msg.t === 'auth') {
+        if (!msg.ok) { wanted = false; sessionStorage.removeItem('ssPin'); flash(msg.error, false); c.close(); return showJoin(); }
+        setConn('Live', true);
+        $('joinView').classList.add('hidden'); $('dashView').classList.remove('hidden');
+        paintView(msg.view, $('pView'), roller);
+      } else if (msg.t === 'view') paintView(msg.view, $('pView'), roller);
+    });
+    c.on('close', () => { if (c === conn && wanted) { setConn('Organizer offline. Reconnecting…', false); scheduleRetry(); } });
+  }
+  function start() {
+    wanted = true;
+    if (!peer || peer.destroyed) {
+      peer = new Peer();
+      peer.on('open', dial);
+      peer.on('disconnected', () => { if (wanted) peer.reconnect(); });
+      peer.on('error', e => {
+        if (e.type === 'peer-unavailable') setConn('Organizer is offline. Retrying…', false);
+        else setConn('Connection problem. Retrying…', false);
+        scheduleRetry();
+      });
+    } else dial();
+  }
+
+  $('joinBtn').onclick = () => {
+    let room = $('jRoom').value.trim();
+    if (room.includes('#join=')) room = room.split('#join=')[1];
+    const name = $('jName').value.trim(), pin = $('jPin').value.replace(/\D/g, '');
+    if (!room || !name || !pin) return flash('Please fill in the room code, your name and your PIN.', false);
+    if (pin.length !== 4) return flash('Your PIN is the last 4 digits of your phone number.', false);
+    sessionStorage.setItem('ssRoom', room); sessionStorage.setItem('ssName', name); sessionStorage.setItem('ssPin', pin);
+    $('jPin').value = ''; start();
+  };
+  $('jPin').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
+  $('logoutBtn').onclick = () => {
+    wanted = false; sessionStorage.removeItem('ssPin');
+    if (conn) conn.close(); showJoin();
+  };
+
+  if (sessionStorage.getItem('ssPin') && sessionStorage.getItem('ssRoom')) start(); else showJoin();
+}
 </script>
 </body>
 </html>
